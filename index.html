@@ -35,7 +35,7 @@ select.st{padding:7px 10px;border:2px solid #000;border-radius:10px;font:600 13p
 
 <section id="v-form" class="card" hidden><h1>Form Exit Clearance</h1><p class="s">PT Swadharma Sarana Informatika</p>
 <form id="f"><h3>A. Data Pegawai</h3><div class="g">
-<label class="f">Nama<input id="nm" required></label><label class="f">NIK<input id="nik" required inputmode="numeric"><small class="hn">Nomor Induk Karyawan</small></label>
+<label class="f">Nama<input id="nm" required></label><label class="f">NIK<input id="nik" required maxlength="7" pattern="[A-Za-z0-9]{6,7}" inputmode="text" autocapitalize="characters" autocomplete="off" title="6–7 huruf/angka, contoh J123456"><small class="hn">Nomor Induk Karyawan (6–7 huruf/angka, contoh: J123456)</small></label>
 <label class="f">Jabatan<select id="jab" required><option value="">Pilih jabatan</option></select><input id="jab2" hidden placeholder="Tuliskan Jabatan Anda!"></label>
 <label class="f">Unit / Divisi<input id="un" required></label><label class="f">Lokasi Kerja<input id="lok" required></label><label class="f">Atasan Langsung<input id="ats" required></label>
 <label class="f">Tanggal Berakhir Bekerja<input id="tgl" type="date" required></label>
@@ -74,6 +74,7 @@ function drawD(){const q=$("#q").value.toLowerCase(),r=D.filter(x=>!q||(x.nama+x
  $("#db").innerHTML=r.map(x=>`<tr><td data-l="Waktu">${esc(x.t)}</td><td data-l="NIK">${esc(x.nik)}</td><td data-l="Nama"><b>${esc(x.nama)}</b></td><td data-l="Jabatan">${esc(x.jabatan)}</td><td data-l="Lokasi">${esc(x.lokasi)}</td><td data-l="PLM">${bd(x.plm)}</td><td data-l="IT">${bd(x.it)}</td><td data-l="HCC">${bd(x.hcc)}</td></tr>`).join("")||'<tr><td colspan="8">Belum ada data.</td></tr>'}
 $("#q").oninput=drawD;setInterval(()=>{if(!$("#v-dashboard").hidden)loadD();if(!$("#v-akses").hidden)loadA()},10000);
 // Form
+nik.oninput=()=>{nik.value=nik.value.replace(/[^A-Za-z0-9]/g,"").toUpperCase().slice(0,7)};
 JAB.forEach(x=>jab.add(new Option(x,x)));ALS.forEach(x=>als.add(new Option(x,x)));
 jab.onchange=()=>{jab2.hidden=jab.value!="Yang Lain";jab2.required=!jab2.hidden};als.onchange=()=>{als2.hidden=als.value!="Yang Lain";als2.required=!als2.hidden};
 const c1=()=>(document.querySelector("[name=c1]:checked")||{}).value;
@@ -81,7 +82,7 @@ function chk(){const c=c1();$("#c1f").hidden=c!="Clear";$("#w1").hidden=c!="Tida
  $("#n1").textContent=ok1?"Sudah / Selesai":c=="Clear"?"Upload pernyataan PDF terlebih dahulu":"Belum diisi";$("#n2").textContent=f2.files.length?"Sudah / Selesai":"Belum diupload";$("#sb").disabled=!(ok1&&f2.files.length)}
 document.querySelectorAll("[name=c1]").forEach(r=>r.onchange=chk);f1.onchange=()=>{if(f1.files[0]&&!/\.pdf$/i.test(f1.files[0].name)){f1.value="";toast("File harus PDF.")}chk()};f2.onchange=chk;
 const rd=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok({name:f.name,type:f.type||"application/octet-stream",data:r.result.split(",")[1]});r.onerror=no;r.readAsDataURL(f)});
-$("#f").onsubmit=async e=>{e.preventDefault();if(c1()!="Clear")return toast("Tidak Clear: tidak dapat dikirim.");const b=$("#sb");b.disabled=true;b.textContent="Mengirim…";
+$("#f").onsubmit=async e=>{e.preventDefault();if(!/^[A-Z0-9]{6,7}$/.test(nik.value.trim()))return toast("NIK harus 6–7 huruf/angka, contoh J123456.");if(c1()!="Clear")return toast("Tidak Clear: tidak dapat dikirim.");const b=$("#sb");b.disabled=true;b.textContent="Mengirim…";
  try{const r=await post({action:"submit",nama:nm.value.trim(),nik:nik.value.trim(),jabatan:jab.value=="Yang Lain"?jab2.value.trim():jab.value,unit:un.value.trim(),lokasi:lok.value.trim(),atasan:ats.value.trim(),tgl:tgl.value,alasan:als.value=="Yang Lain"?als2.value.trim():als.value,pdf:await rd(f1.files[0]),bukti:await rd(f2.files[0])});
   if(!r.ok)throw new Error(r.error);toast("Terkirim. Mengalihkan ke web permintaan paklaring…");setTimeout(()=>location.href=PAK,1500)}catch(x){toast("Gagal mengirim: "+x.message);b.textContent="Kirim";chk()}};
 // Login & hak akses
@@ -93,13 +94,14 @@ async function loadA(){const s=sess();if(!s)return;$("#as").textContent="Anda lo
 $("#ab").onclick=e=>{const b=e.target.closest("[data-pdf]");if(b)pdf(b.dataset.pdf)};
 $("#ab").onchange=async e=>{const t=e.target;if(!t.dataset.id)return;try{const r=await post({action:"set",token:sess().t,id:t.dataset.id,status:t.value});toast(r.ok?"Status disimpan.":r.error);if(!r.ok)loadA()}catch(x){toast("Gagal menyimpan.");loadA()}};
 // PDF (mengikuti template F.HCC-003)
+const fTgl=s=>{s=String(s||"");const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s),d=m?new Date(Date.UTC(+m[1],m[2]-1,+m[3])):new Date(s);return isNaN(d)?s:d.toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric",timeZone:m?"UTC":"Asia/Jakarta"})};
 async function pdf(id){let r;try{r=await post({action:"pdf",token:sess().t,id})}catch(e){return toast("Gagal memuat data.")}if(!r.ok)return toast(r.error);
  const e=r.d,p=new jspdf.jsPDF({unit:"mm",format:"a4"}),B=(t,x,y,o)=>p.setFont("helvetica","bold").text(t,x,y,o),N=(t,x,y,o)=>p.setFont("helvetica","normal").text(t,x,y,o);
  const box=(x,y,c)=>{p.setLineWidth(.3).rect(x,y-3.2,3.6,3.6);if(c){p.setLineWidth(.5).line(x+.7,y-1.3,x+1.6,y-.1).line(x+1.6,y-.1,x+3,y-2.8)}};
  const sec=(t,y)=>{p.setFontSize(10);B(t,18,y);p.setLineWidth(.3).line(18,y+1,18+p.getTextWidth(t),y+1)};
  p.setGState(new p.GState({opacity:.1}));p.addImage(LOGO,"PNG",45,108,120,80);p.setGState(new p.GState({opacity:1}));p.addImage(LOGO,"PNG",18,9,36,24);p.setFontSize(12);B("FORM EXIT CLEARANCE",66,19);B("PT SWADHARMA SARANA INFORMATIKA",66,25);p.setLineWidth(.5).line(18,36,192,36);
  sec("A.   DATA PEGAWAI",44);p.setFontSize(9.5);B("Uraian",18,52);B("Keterangan",100,52,{align:"center"});p.setLineWidth(.3).line(18,54,150,54);
- let y=59.5;[["Nama",e.nama],["NIK",e.nik],["Jabatan",e.jabatan],["Unit/Divisi",e.unit],["Lokasi Kerja",e.lokasi],["Atasan Langsung",e.atasan],["Tanggal Berakhir Bekerja",e.tgl]].forEach(a=>{N(a[0],18,y);N(": "+a[1],62,y);y+=5.6});
+ let y=59.5;[["Nama",e.nama],["NIK",e.nik],["Jabatan",e.jabatan],["Unit/Divisi",e.unit],["Lokasi Kerja",e.lokasi],["Atasan Langsung",e.atasan],["Tanggal Berakhir Bekerja",fTgl(e.tgl)]].forEach(a=>{N(a[0],18,y);N(": "+a[1],62,y);y+=5.6});
  N("Alasan",18,y);let x=62;const std=["Resign","PKWT Berakhir","PHK","Pensiun"],lain=!std.includes(e.alasan);std.concat("Lainnya").forEach(a=>{const t=a=="Lainnya"&&lain?"Lainnya: "+e.alasan:a;box(x,y,a=="Lainnya"?lain:e.alasan==a);N(t,x+5,y);x+=p.getTextWidth(t)+9});
  y+=10;sec("B.   CHECKLIST EXIT CLEARANCE",y);y+=8;p.setFontSize(9.5);[["No.",18],["Bagian",28],["Pemeriksaan",62],["Clear",118],["Tidak Clear",134],["Keterangan",158]].forEach(a=>N(a[0],a[1],y));p.setLineWidth(.3).line(18,y+2,192,y+2);y+=8;
  [["1","Atasan/Unit Kerja","Serah terima pekerjaan & dokumen"],["2","Human Capital","Pengembalian ID Card, Seragam, Penyelesaian administrasi & hak/kewajiban pegawai"],["3","PLM","Pengembalian Inventaris & fasilitas kantor"],["4","IT","Penutupan Akses Aplikasi"]].forEach(a=>{const l=p.splitTextToSize(a[2],52);N(a[0],18,y);N(a[1],28,y);N(l,62,y);box(120,y,1);box(137,y,0);N("Sudah / Selesai",158,y);y+=l.length*4.8+4});
